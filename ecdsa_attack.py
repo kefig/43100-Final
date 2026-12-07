@@ -56,3 +56,29 @@ two_G = point_add(G, G)
 x, y = two_G
 on_curve = (y * y) % p == (x**3 + 7) % p
 print("Is 2*G on the curve?", on_curve)
+
+# The order of G: how many times you can add F to itself before looping
+# back to infinity. Another standard public constant for secp256k1
+n = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+
+
+
+def scalar_mult(k, P):
+    """Compute k * P (adding P to itself k times) using double-and-add."""
+    result = None       # start at the "zero" point (infinity)
+    addend = P          # this holds P, then 2P, then 4P, then 8P...
+
+
+    while k:
+        if k & 1:                       # if the lowest bit of k is 1...
+            result = point_add(result, addend)  # ...add the current piece
+        addend = point_add(addend, addend)      # double the piece
+        k >>= 1
+    return result
+
+# --- Test 1: 1*G should give back G itself ---
+print("1*G == G?", scalar_mult(1, G) == G)
+
+# --- Test 2: n*G should be the point at infinity (None) ---
+# Adding G to itself exactly 'order' times loops all the way back to zero.
+print("n*G is infinity?", scalar_mult(n, G) is None)
