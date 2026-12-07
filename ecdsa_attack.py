@@ -15,3 +15,44 @@ Gy = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8
 left  = (Gy * Gy) % p
 right = (Gx**3 + 7) % p
 print("Is G on the curve?", left == right)
+
+def inverse_mod(x, m):
+    """Modular inverse: the number that 'undoes' x under multiplication mod m. 
+    We need this because you can't just 'divide' in modular arithmetic."""
+    return pow(x,-1, m)
+
+def point_add(P, Q):
+    """Add two points P and Q on the curve. We use None to mean the
+    'point at infinity' - the curve's version of zero."""
+    if P is None:       # 0 + Q = Q
+        return Q
+    if Q is None:       # P + 0 = P
+        return P
+    x1, y1 = P
+    x2, y2 = Q
+
+    # Special case: P and -P cancel out to infinity (zero)
+    if x1 == x2 and (y1 + y2) % p == 0:
+        return None
+    if P == Q:
+        # Doubing: the line is the tangent at P
+        #slope = (3*x1^2 + a) / (2*y1)
+        s = (3 * x1 * x1 + a) * inverse_mod(2 * y1, p) % p
+    else:
+        #Two different points: slope of the line through them
+        # slope = (y2 - y1) / (x2 - x1)
+        s = (y2 - y1) * inverse_mod(x2 - x1, p) % p
+
+    #Use the slope to fing the third intersection, then flip it
+    x3 = (s * s - x1 - x2) % p
+    y3 = (s * (x1 - x3)) - y1 % p
+    return (x3, y3)
+
+
+
+# --- Test: double G, and check the results is still a valid curve point ---
+G = (Gx, Gy)
+two_G = point_add(G, G)
+x, y = two_G
+on_curve = (y * y) % p == (x**3 + 7) % p
+print("Is 2*G on the curve?", on_curve)
