@@ -148,3 +148,52 @@ print("Valid signature verifies?", verify(Q, msg, r, s))
 
 # Now tamper: verify the SAME signature against a DIFFERENT message
 print("Tampered message rejected?", verify(Q, b"Pay Alice 1000 dollars", r, s) == False)
+
+
+
+# ============ THE ATTACK ============
+
+# Victim makes a keypair
+d, Q = keygen()
+print("Victim's REAL private key:")
+print(hex(d))
+
+# The bug: the victim signs two differnet messages with the SAME nonce k
+bad_k = secrets.randbelow(n - 1) + 1
+msg1 = b"Pay Alice 10 dollars"
+msg2 = b"Pay Bob 50 dollars"
+r1, s1 = sign(d, msg1, k=bad_k)     # forcing the reused k
+r2, s2 = sign(d, msg2, k=bad_k)
+
+print("\nSame r in both signatures?", r1 == r2)     # the telltale sign
+
+# --- Attacker only sees the public signatures (r, s) and the messages ---
+z1 = hash_message(msg1)
+z2 = hash_message(msg2)
+r = r1
+
+#Step 1: recover the secret nonce k
+#   k = (z1 - z2) / (s1 - s2)   mod n
+k_recovered = (z1 - z2) * inverse_mod(s1 - s2, n) % n
+
+# Step 2: recover the private key d
+#   d = (s1 * k - z1) / r       mod n
+d_recovered = (s1 * k_recovered - z1) * inverse_mod(r, n) % n
+
+print("\nAttacker's RECOVERED private key:")
+print(hex(d_recovered))
+
+print("\n>>> Recovered key matcher the real key?", d_recovered ==d)
+
+
+# ============ THE FORGERY ============
+
+# The attacker writes a message the victim NEVER agreed to,
+# and signs it with the stolen key.
+forged_msg = b"Pay Attacker 1000000 dollars"
+forged_r, forged_s = sign(d_recovered, forged_msg)
+
+# The crucial test: does it verify against the VICTIM'S public key?
+print("Forged message:", forged_msg)
+print("Does the victim's own public key accept this forgery?")
+print(">>>", verify(Q, forged_msg, forged_r, forged_s))
