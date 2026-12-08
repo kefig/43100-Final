@@ -1,3 +1,6 @@
+import secrets
+import hashlib
+
 # secp256k1 curve parameters (the public, standard constants for Bitcoin's curve)
 # Curve equation: y^2 = x^3 + 7 (mod p)
 
@@ -45,7 +48,7 @@ def point_add(P, Q):
 
     #Use the slope to fing the third intersection, then flip it
     x3 = (s * s - x1 - x2) % p
-    y3 = (s * (x1 - x3)) - y1 % p
+    y3 = (s * (x1 - x3) - y1) % p
     return (x3, y3)
 
 
@@ -82,3 +85,24 @@ print("1*G == G?", scalar_mult(1, G) == G)
 # --- Test 2: n*G should be the point at infinity (None) ---
 # Adding G to itself exactly 'order' times loops all the way back to zero.
 print("n*G is infinity?", scalar_mult(n, G) is None)
+
+
+
+def keygen():
+    """Generate a keypair: a random private key d, and its public key Q = d*G."""
+    d = secrets.randbelow(n - 1) + 1    # a random secret in [1, n-1]
+    Q = scalar_mult(d, G)               # the matching public key point
+    return d, Q
+
+
+
+# --- Test: make a keypair and look at it ---
+d, Q = keygen()
+print("Private key d:")
+print(hex(d))
+print("Public key Q:")
+print("  x =", hex(Q[0]))
+print("  y =", hex(Q[1]))
+
+#Sanity check: the public key must be a valid point on the curve
+print("Public key on curve?", (Q[1]**2) % p == (Q[0]**3 + 7) % p)
