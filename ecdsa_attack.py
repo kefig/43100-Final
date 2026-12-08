@@ -106,3 +106,45 @@ print("  y =", hex(Q[1]))
 
 #Sanity check: the public key must be a valid point on the curve
 print("Public key on curve?", (Q[1]**2) % p == (Q[0]**3 + 7) % p)
+
+def hash_message(msg):
+    """Turn a text message into a number by hashing it with SHA-256"""
+    digest = hashlib.sha256(msg).digest()       # 32-byte hash
+    return int.from_bytes(digest, "big")        # read those bytes as one big integer
+
+def sign(d, msg, k=None):
+    """Sign msg with private key d. If k is given, use it as the nonce
+    (we'll use that later to deliberately reuse k). Returns (r, s)."""
+    z = hash_message(msg)
+    if k is None:
+        k = secrets.randbelow(n - 1) + 1        # fresh random nonce
+
+    R = scalar_mult(k, G)                       # the point k*G
+    r = R[0] % n                                # r = x-coordinate of k*G
+    s = inverse_mod(k, n) * (z + r * d) % n     # the signing equation
+    return r, s
+
+
+
+def verify(Q, msg, r, s):
+    """Check that (r, s) is a valid signature on msg under public key Q."""
+    if not (1 <= r < n and 1 <= s < n):
+        return False
+    z = hash_message(msg)
+    w = inverse_mod(s, n)
+    u1 = (z * w) % n
+    u2 = (r * w) % n
+    # Recompute the point; if the signature is valid, its x-coord equals r
+    X = point_add(scalar_mult(u1, G), scalar_mult(u2, Q))
+    return X is not None and X[0] % n == r
+
+
+# --- Test: sign a message, then verify it both ways ---
+d, Q = keygen()
+msg = b"Pay Alice 10 dollars"
+
+r, s = sign(d, msg)
+print("Valid signature verifies?", verify(Q, msg, r, s))
+
+# Now tamper: verify the SAME signature against a DIFFERENT message
+print("Tampered message rejected?", verify(Q, b"Pay Alice 1000 dollars", r, s) == False)
