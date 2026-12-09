@@ -1,5 +1,6 @@
 import secrets
 import hashlib
+import csv
 
 # secp256k1 curve parameters (the public, standard constants for Bitcoin's curve)
 # Curve equation: y^2 = x^3 + 7 (mod p)
@@ -197,3 +198,59 @@ forged_r, forged_s = sign(d_recovered, forged_msg)
 print("Forged message:", forged_msg)
 print("Does the victim's own public key accept this forgery?")
 print(">>>", verify(Q, forged_msg, forged_r, forged_s))
+
+
+
+# ============ EXTENSION: THE AUDITOR ============
+
+# One victim will sign many messages. We'll hide a few reused nonces in the pile.
+audit_d, audit_Q = keygen()
+
+num_signatures = 100
+reused_pool = [secrets.randbelow(n - 1) + 1 for _ in range(3)]  # 3 nonces that get reused
+
+signatures = []     # everything an attacker could see, for each signature
+for i in range(num_signatures):
+    msg = f"Transaction number {i}".encode()
+    if i < 6:
+        # The first 6 draw from a pool of only 3 nonces -> each used twice (collisions!)
+        k = reused_pool[i % 3]
+        r, s = sign(audit_d, msg, k=k)
+    else:
+        r, s = sign(audit_d, msg)       # everyone else: a fresh random nonce
+    signatures.append({"msg": msg, "r": r, "s": s})
+
+print("Built", len(signatures), "signatures")
+distinct_r = len(set(sig["r"] for sig in signatures))
+print("Distinct r values:", distinct_r)
+
+
+# --- Piece 2: scan for reused nonces and break every one ---
+
+# Group the signatures by their r value: r -> list of signatures sharing it
+groups = {}
+for sig in signatures:
+    groups.setdefault(sig["r"], []).append(sig)
+
+print("\nScanning for reused nonces...\n")
+recovered = []
+for r, group in groups.items():
+    if len(group) >= 2:                     # 2+ signatures with the same r = reuse
+        sigA, sigB = group[0], group[1]     # grab two that collided 
+        zA = hash_message(sigA["msg"])
+        zB = hash_message(sigB["msg"])
+        # the same two recovery lines as before
+        k = (zA - zB) * inverse_mod(sigA["s"] - sigB["s"], n) % n
+        d = (sigA["s"] * k - zA) * inverse_mod(r, n) % n
+        recovered.append({"r": r, "d": d, "correct": d == audit_d})
+        print("Found reused nonce -> recovered key correct?", d == audit_d)
+
+print("\nTotal keys recovered:", len(recovered))
+
+# Save the results as data for the report
+with open("recovered_keys.csv", "w", newline="") as f:
+    writer = csv.writer(f)
+    writer.writerow(["r", "recovered_private_key", "matches_real_key"])
+    for item in recovered:
+        writer.writerow([hex(item["r"]), hex(item["d"]), item["correct"]])
+print("Wrote results to recovered_keys.csv")
